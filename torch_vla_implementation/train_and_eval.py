@@ -1,5 +1,15 @@
 import os
 os.environ["VK_ICD_FILENAMES"] = "/usr/share/vulkan/icd.d/nvidia_icd.json"
+
+#We are going to be loading a lot of .mp4 files, so we need to allow our system to actually open them.
+import resource
+soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+new = 65536 if hard == resource.RLIM_INFINITY else min(65536, hard)
+resource.setrlimit(resource.RLIMIT_NOFILE, (new, hard))
+print("open-file limit:", soft, "->", new)
+
+import faulthandler, signal
+faulthandler.register(signal.SIGUSR1, all_threads=True)
 import sapien.physx as physx
 physx.enable_gpu()
 import torch
@@ -36,13 +46,6 @@ dataset = LeRobotDataset(
     repo_id= "local/pickcube",
     root="/home/alfbe/vla_pipeline/lerobot_demos_goal"
 )
-
-sample = dataset[0]
-
-print(sample["action"].shape) #random sample of the data that should give 8
-print(dataset.meta.features.keys())   # or dataset.features
-print(dataset.meta.camera_keys)
-print(dataset.meta.stats.keys())
 
 #The base dataset has a mismatch between the expected feature names the actual feature names
 # so we tell the model what features to expect
@@ -109,7 +112,6 @@ def gym_to_lerobot_obs(gym_obs, task_prompt, device):
 
 #Evaluation copied from the maniskill docs and changed to fit lerobot smolvla
 
-
 env_id = "PickCube-v1"
 num_eval_envs = 64
 env_kwargs = dict(obs_mode="rgb") # modify your env_kwargs here
@@ -139,7 +141,7 @@ def evaluate(policy):
     task = "Pick up cube"
 
     done = None
-    for _ in range(400):
+    for _ in range(200):
         obs = gym_to_lerobot_obs(obs, task, device = device)
 
         with torch.inference_mode():
@@ -166,17 +168,22 @@ def evaluate(policy):
     return once.mean().item(), end.mean().item() 
 
 # training with evaluation loop
-BATCH_COUNTER = 50
-lr_aw = 1e-4
+BATCH_COUNTER = 200
+LR_AW = 1e-4
 #lr_lion = 2e-5 #documentation suggests that LION should be used with a lower learning rate than AdamW
-weight_decay = 0.01
+WEIGHT_DECAY = 0.01
+WARMUP_LENGTH = 1000
 
 #perhaps this should be a class so we can store the different statistics inside the object?
 def train(opt, opt_mode, loss_mode, policy, nEpoch = 1, dataset = dataset, batch_size = 210):
     #we need learning rate scheduler to avoid gradient explosion when training
     # this scheduler starts low and linearly increases until it hits end_factor and then keeps the same learning rate. 
-    scheduler = torch.optim.lr_scheduler.LinearLR(
-        opt, start_factor = 0.01, end_factor = 1.0, total_iters = 1000
+    warmup_scheduler = torch.optim.lr_scheduler.LinearLR(
+        opt, start_factor = 0.01, end_factor = 1.0, total_iters = WARMUP_LENGTH
+    )
+
+    step_scheduler = torch.optim.lr_scheduler.StepLR(
+        opt, step_size = 1000, gamma = 0.2
     )
 
     data_loader = DataLoader(dataset, batch_size = batch_size, shuffle = True) 
@@ -197,7 +204,7 @@ def train(opt, opt_mode, loss_mode, policy, nEpoch = 1, dataset = dataset, batch
         tot_part_batch = 0
         for ibatch, batch in enumerate(data_loader):
 
-            opt.zero_grad()
+            opt.zero_grad(set_to_none = True)
 
             batch = preprocess(batch)
 
@@ -210,7 +217,12 @@ def train(opt, opt_mode, loss_mode, policy, nEpoch = 1, dataset = dataset, batch
             torch.nn.utils.clip_grad_norm_(params_to_update, max_norm=10.0) #10 is the default for smolVLA
             opt.step()
             
-            scheduler.step() #we step the scheduler based on the training loss since we don't have any validation loss
+            #we step the scheduler based on the training loss since we don't have any validation loss
+            warmup_scheduler.step() 
+
+            #We use the step scheduler if the warmup phase is over. 
+            if (len(batch_loss) > WARMUP_LENGTH):
+                step_scheduler.step()
 
             #for comparison between losses we need the evaluation metric to be the same
             #run evlatuation metric without autograd in order to save GPU memory
@@ -224,10 +236,13 @@ def train(opt, opt_mode, loss_mode, policy, nEpoch = 1, dataset = dataset, batch
             if (ibatch + 1) % BATCH_COUNTER == 0: 
                 print(f"epoch {iEpoch + 1}/{nEpoch}, batch {ibatch + 1}/{len(data_loader)}")
                 print(f"average loss for the past {BATCH_COUNTER} batches: {tot_part_batch / BATCH_COUNTER}")
-
+                
+                opt.zero_grad(set_to_none = True)
+                torch.cuda.empty_cache()
                 once, end = evaluate(policy)
                 once_evaluation_success.append(once); end_evaluation_success.append(end)
                 eval_steps.append(len(batch_loss))
+                torch.cuda.empty_cache()
                 policy.train()
                 print(f"evaluation perfomance was: {once}")
 
@@ -253,7 +268,7 @@ def train(opt, opt_mode, loss_mode, policy, nEpoch = 1, dataset = dataset, batch
     return (batch_loss, epoch_loss, once_evaluation_success, end_evaluation_success, eval_steps)
 
 nEpoch = 8
-batchSize = 180
+batchSize = 190
 
 policy = SmolVLAPolicy.from_pretrained("lerobot/smolvla_base", config = cfg).to(device)
 
@@ -263,34 +278,20 @@ for name, param in policy.named_parameters():
     if param.requires_grad: 
             params_to_update.append(param)
 
-opt = torch.optim.AdamW(params_to_update, lr = lr_aw, weight_decay = weight_decay)
+opt = torch.optim.AdamW(params_to_update, lr = LR_AW, weight_decay = WEIGHT_DECAY)
 
 batch_loss, epoch_loss, once_evaluation_success, end_evaluation_success, eval_steps = train(opt, opt_mode = "aw", loss_mode = "huber", policy = policy, nEpoch = nEpoch, dataset = dataset, batch_size = batchSize)
 
 
-#Plotting the combined loss and evaluation plot
-fig, ax1 = plt.subplots()
-
-#plotting the evaluation metric
-color = "tab:red"
-ax1.set_xlabel("batch")
-ax1.set_ylabel("Success once mean", color = color)
-ax1.plot(x = range(0, len(batch_loss), BATCH_COUNTER), y = once_evaluation_success, color = color)
-ax1.tick_params(axis = "y", labelcolor = color)
-
-ax2 = ax1.twinx()
-
-color = "tab:blue"
-ax2.set_ylabel("MSE loss", color = color)
-ax2.plot(batch_loss, color = color)
-plt.title("batch and evaluation curves")
-plt.savefig(f"/home/alfbe/plots/plot_{datetime.datetime.now():%Y%m%d_%H%M%S}.png")
-plt.close(fig)
-
-
 df_values  = pd.DataFrame({
     "loss": batch_loss,
+    })
+
+eval_values = pd.DataFrame({
+    "steps": eval_steps,
     "once_evaluation": once_evaluation_success,
     "end_evaluation": end_evaluation_success
-    })
-df_values.to_csv(f"/home/alfbe/loss_data/values_v3{datetime.datetime.now():%Y%m%d_%H%M%S}.csv", index=False)
+})
+
+df_values.to_csv(f"/home/alfbe/loss_data/loss_values_{datetime.datetime.now():%Y%m%d_%H%M%S}.csv", index=False)
+eval_values.to_csv(f"/home/alfbe/loss_data/eval_values_{datetime.datetime.now():%Y%m%d_%H%M%S}.csv", index=False)
