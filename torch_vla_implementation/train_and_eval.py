@@ -29,7 +29,6 @@ from lerobot.policies.factory import make_pre_post_processors
 from lerobot.datasets.factory import resolve_delta_timestamps
 import torch.nn.functional as F
 import math
-import torch.nn.functional as F
 import time
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -40,11 +39,9 @@ print(f"using {device}")
 
 
 #setting up dataset and dataloader
-
-
 dataset = LeRobotDataset(
     repo_id= "local/pickcube",
-    root="/home/alfbe/vla_pipeline/lerobot_demos_goal"
+    root="/lerobot_demos_goal"
 )
 
 #The base dataset has a mismatch between the expected feature names the actual feature names
@@ -56,7 +53,7 @@ cfg.output_features = {k: f for k, f in features.items() if f.type is FeatureTyp
 cfg.input_features = {k: f for k, f in features.items() if k not in cfg.output_features}
 
 # Make the model replan after 10 steps instead of the default 50. 
-# Should make the model make smarter decision at the cost of more cumpute
+# Should make the model make smarter decision at the cost of more compute
 cfg.n_action_steps = 10 
 #initializing the model with the right config for the dataset
 policy = SmolVLAPolicy.from_pretrained("lerobot/smolvla_base", config = cfg)
@@ -64,20 +61,20 @@ policy = SmolVLAPolicy.from_pretrained("lerobot/smolvla_base", config = cfg)
 #we make our pre and post processor because we need tokens, not text as well as normalization.
 preprocess, postprocess = make_pre_post_processors(
     policy.config, #pretrained_path="lerobot/smolvla_base", this part silently ruined the result by taking the default values instead of the config ones. 
+    # It overrode the config that we just initialized, meaning that normalization later on didn't work 
     dataset_stats=dataset.meta.stats,
 ) 
 
-
 #we remake the dataset with delta_timestamps
+# This makes the dataset have time values rather than frame values, which is needed for the smolVLA model
 delta_timestamps = resolve_delta_timestamps(policy.config, dataset.meta)
 dataset = LeRobotDataset(
     "local/pickcube",
-    root = "/home/alfbe/vla_pipeline/lerobot_demos_goal",
+    root = "lerobot_demos_goal",
     delta_timestamps = delta_timestamps,
 )
 
-#LOSS_MODE = "huber"     # "mse" (as in paper)  or  "huber" (What we want to try)
-
+# we define out different losses so that we can test the difference between them later
 _orig_mse = F.mse_loss
 
 def _huber(input, target, reduction="mean"):
@@ -93,7 +90,10 @@ def forward_with_loss(policy, batch, loss_mode="mse"):
         F.mse_loss = _orig_mse
     return loss, info
 
-#Shamelessly ai-gererated code to convert the gymnasium obs into something lerobot is able to process
+#The gymnasium environment is built for testing ManiSkill robots without language instructions
+#So we need to convert the gymnasium observation into something readable by the model, hence this function
+
+#Ai-generated code to convert the gymnasium obs into something lerobot is able to process
 def gym_to_lerobot_obs(gym_obs, task_prompt, device):
     img = gym_obs["sensor_data"]["base_camera"]["rgb"]          # (B,128,128,3) uint8
     img = img.permute(0, 3, 1, 2).float().to(device) / 255.0
@@ -109,7 +109,7 @@ def gym_to_lerobot_obs(gym_obs, task_prompt, device):
         "observation.state": state,
         "task": [task_prompt] * state.shape[0],
     }
-
+#Nothing beyond this point is AI-generated
 #Evaluation copied from the maniskill docs and changed to fit lerobot smolvla
 
 env_id = "PickCube-v1"
