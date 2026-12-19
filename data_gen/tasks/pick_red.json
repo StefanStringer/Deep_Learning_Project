@@ -1,0 +1,26 @@
+{
+  "id": "pick_red",
+  "actions": [
+    {
+      "type": "grasp",
+      "object": "red_cube"
+    },
+    {
+      "type": "move_held",
+      "object": "red_cube",
+      "target": {
+        "reference": "green_sphere",
+        "relation": "at"
+      }
+    }
+  ],
+  "instructions": {
+    "train": [
+      "Lift the red cube to the green sphere.",
+      "Move the red block to the green marker."
+    ],
+    "eval": [
+      "Pick up the red cube and bring it to the green sphere."
+    ]
+  }
+}
