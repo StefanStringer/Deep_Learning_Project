@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-task_dir = Path(__file__).resolve().parent.parent / "tasks"
+task_dir = Path(__file__).resolve().parent / "tasks"
 
 def load_task(task_name: str):
     task_path = task_dir / f"{task_name}.json"

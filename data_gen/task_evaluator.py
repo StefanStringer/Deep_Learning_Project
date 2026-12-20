@@ -15,7 +15,7 @@ def check_relation(env, obj, target, relation):
         distance = torch.linalg.norm(
             obj.pose.p[..., :2] - target.pose.p[..., :2], dim=1
         )
-        return distance < env.goal_thresh
+        return (distance<0.05) & (obj.pose.p[..., 2] < 0.025)
 
     elif relation == "on":
         contact_force= env.scene.get_pairwise_contact_forces(obj, target)
@@ -40,7 +40,8 @@ def check_action(env, action):
         is_grasping = env.agent.is_grasping(obj)
         is_at_target = check_relation(env, obj, target, relation)   
 
-        return is_grasping and is_at_target
+
+        return is_grasping & is_at_target
 
     elif action_type == "release":
         obj = resolve_asset(env, action["object"])
@@ -69,4 +70,5 @@ def check_action(env, action):
         is_released = torch.logical_not(env.agent.is_grasping(obj))
         is_static = obj.is_static(lin_thresh=0.01, ang_thresh=0.01)
 
-        return is_on and is_released and is_static
+        # & instead of and
+        return is_on & is_released & is_static

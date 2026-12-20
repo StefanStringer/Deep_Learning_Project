@@ -12,6 +12,10 @@
         "reference": "green_sphere",
         "relation": "at"
       }
+    },
+    {
+      "type": "release",
+      "object": "red_cube"
     }
   ],
   "instructions": {

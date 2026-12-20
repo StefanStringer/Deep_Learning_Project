@@ -1,0 +1,21 @@
+{
+  "id": "push_blue",
+  "actions": [
+    {
+      "type": "push",
+      "object": "blue_cube",
+      "target": {
+        "reference": "target_ring",
+        "relation": "at_xy"
+      }
+    }
+  ],
+  "instructions": {
+    "train": [
+      "Push the blue cube into the target ring."
+    ],
+    "eval": [
+      "Move the blue cube to the red and white target."
+    ]
+  }
+}
