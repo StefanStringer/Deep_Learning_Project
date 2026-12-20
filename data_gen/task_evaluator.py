@@ -72,3 +72,5 @@ def check_action(env, action):
 
         # & instead of and
         return is_on & is_released & is_static
+
+    

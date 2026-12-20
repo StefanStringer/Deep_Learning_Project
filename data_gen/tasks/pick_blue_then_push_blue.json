@@ -1,0 +1,39 @@
+{
+  "id": "pick_blue_then_push_blue",
+  "actions": [
+    {
+      "type": "grasp",
+      "object": "blue_cube"
+    },
+    {
+      "type": "move_held",
+      "object": "blue_cube",
+      "target": {
+        "reference": "green_sphere",
+        "relation": "at"
+      }
+    },
+    {
+      "type": "release",
+      "object": "blue_cube"
+    },
+    {
+      "type": "push",
+      "object": "blue_cube",
+      "target": {
+        "reference": "target_ring",
+        "relation": "at_xy"
+      }
+    }
+  ],
+  "instructions": {
+    "train": [
+      "Pick up the blue cube, move it to the green marker, and then push it into the target ring.",
+      "Lift the blue block to the green sphere before pushing it to the red and white target.",
+      "Move the blue cube to the green marker and push it into the ring."
+    ],
+    "eval": [
+      "Pick up the blue cube, bring it to the green marker, then push it into the target."
+    ]
+  }
+}

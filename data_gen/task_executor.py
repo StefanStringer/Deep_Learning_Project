@@ -73,6 +73,16 @@ class TaskExecutor:
         self.last_motion_result = self.expert.release()
         return self.last_motion_result
 
+    def _execute_push(self, action):
+        obj = resolve_asset(self.task, action["object"])
+
+        target_spec = action["target"]
+        target = resolve_asset(self.task, target_spec["reference"])
+
+        # open gripper
+        self.last_motion_result = self.expert.push_to_goal(obj, target)
+        return self.last_motion_result
+
     def execute_current_action(self):
         current_idx = int(self.tracker.action_idx[0].item())
         if current_idx >= len(self.actions):
@@ -87,6 +97,8 @@ class TaskExecutor:
             self._execute_move_held(action)
         elif action_type == "release":
             self._execute_release(action)
+        elif action_type == "push":
+            self._execute_push(action)
 
         return self.tracker.update()
 
