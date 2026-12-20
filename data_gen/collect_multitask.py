@@ -1,0 +1,159 @@
+import os
+
+os.environ.setdefault(
+    "VK_ICD_FILENAMES",
+    "/usr/share/vulkan/icd.d/nvidia_icd.json"
+)
+
+import argparse
+from pathlib import Path
+
+import gymnasium as gym
+import mani_skill.envs
+import sim_env.combined_env
+
+from mani_skill.utils.wrappers.record import RecordEpisode
+
+from data_gen.task_parser import load_task
+from data_gen.task_executor import TaskExecutor
+
+
+TASKS = [
+    "pick_red",
+    "pick_blue",
+    "push_blue",
+    "pick_red_then_push_blue",
+    "pick_blue_then_push_blue",
+]
+
+
+def collect_task(task_name, args):
+
+    task_spec = load_task(task_name)
+
+    output_dir = Path(args.output) / task_name
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+
+    raw_env = gym.make(
+        "CombinedEnv-v1",
+        obs_mode="rgb",
+        control_mode="pd_joint_pos",
+        render_mode="rgb_array",
+        sim_backend="auto",
+        sensor_configs=dict(shader_pack="default"),
+    )
+
+    env = RecordEpisode(
+        raw_env,
+        output_dir=str(output_dir),
+        trajectory_name=task_name,
+        save_trajectory=True,
+        save_video=False,
+        save_on_reset=False,
+        record_reward=False,
+        record_env_state=False,
+        source_type="motionplanning",
+        source_desc=f"TaskExecutor demonstrations: {task_name}",
+        video_fps=20,
+    )
+
+    successes = 0
+
+    try:
+
+        for attempt in range(args.max_attempts):
+
+            if successes >= args.num_success:
+                break
+
+            seed = args.seed_start + attempt
+
+            executor = None
+            reset_done = False
+            success = False
+            error = None
+
+            try:
+
+                # reset before creating executor
+                env.reset(seed=seed)
+                reset_done = True
+
+                executor = TaskExecutor(env, task_spec)
+
+                # excute json tasks
+                for action_idx in range(len(task_spec["actions"])):
+
+                    before = int(executor.tracker.action_idx[0].item())
+                    executor.execute_current_action()
+                    after = int(executor.tracker.action_idx[0].item())
+
+                    if after != before + 1:
+                        raise RuntimeError(f"Action {action_idx} failed: tracker {before} -> {after}")
+
+                success = bool(
+                    executor.tracker.episode_success[0].item()
+                )
+
+            except Exception as exc:
+                error = exc
+
+            finally:
+                if executor is not None:
+                    try:
+                        executor.close()
+                    except Exception as exc:
+                        success = False
+                        error = exc
+
+                if reset_done:
+                    env.flush_trajectory(save=success)
+
+            if success:
+
+                successes += 1
+                print(
+                    f"[{task_name}] "
+                    f"{successes}/{args.num_success} "
+                    f"SUCCESS, seed={seed}"
+                )
+
+            else:
+
+                print(
+                    f"[{task_name}] REJECTED "
+                    f"| seed={seed} "
+                    f"| {type(error).__name__}: {error}"
+                )
+
+    finally:
+        env.close()
+
+    print(
+        f"\n[{task_name}] "
+        f"Collected {successes}/{args.num_success} episodes"
+    )
+
+    if successes == 0:
+        raise RuntimeError(
+            f"No successful episodes for {task_name}"
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument("--num-success", type=int, default=5)
+    parser.add_argument("--max-attempts",type=int, default=80)
+    parser.add_argument("--seed-start", type=int, default=1000)
+
+    parser.add_argument("--output", default="data/multitask_raw_v1")
+
+    args = parser.parse_args()
+
+    for task_name in TASKS:
+        collect_task(task_name, args)
+
+if __name__ == "__main__":
+    main()
