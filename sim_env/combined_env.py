@@ -10,6 +10,7 @@ from mani_skill.utils.building import actors
 from mani_skill.utils.registration import register_env
 from mani_skill.utils.structs import Pose
 
+from mani_skill.envs.utils import randomization
 
 @register_env("CombinedEnv-v1", max_episode_steps=400)
 class CombinedEnv(PickCubeEnv):
@@ -55,14 +56,55 @@ class CombinedEnv(PickCubeEnv):
         with torch.device(self.device):
             b = len(env_idx)
 
-            blue_xyz = torch.tensor([-0.05, 0.05, 0.02]).expand(b, 3)
+            # blue_xyz = torch.tensor([-0.05, 0.05, 0.02]).expand(b, 3)
 
-            self.blue_cube.set_pose(Pose.create_from_pq(blue_xyz, torch.tensor([1, 0, 0, 0])))
+            # self.blue_cube.set_pose(Pose.create_from_pq(blue_xyz, torch.tensor([1, 0, 0, 0])))
 
-            # reset the target ring
-            target_ring_xyz = torch.tensor([0.1, 0.05, 1e-3]).expand(b, 3)
-            self.target_ring.set_pose(Pose.create_from_pq(p=target_ring_xyz, q=euler2quat(0, np.pi /2, 0)))
+            # # reset the target ring
+            # target_ring_xyz = torch.tensor([0.1, 0.05, 1e-3]).expand(b, 3)
+            # self.target_ring.set_pose(Pose.create_from_pq(p=target_ring_xyz, q=euler2quat(0, np.pi /2, 0)))
 
+
+            # offical sampler
+            sampler = randomization.UniformPlacementSampler(
+                bounds=[[-0.1, -0.1], [0.1, 0.1]],
+                batch_size=b,
+                device=self.device,
+            )
+
+            radius = torch.linalg.norm(torch.tensor([0.02, 0.02])) + 0.001
+
+            red_xy = sampler.sample(radius, 100)
+            blue_xy = sampler.sample(radius, 100)
+
+            red_xyz = torch.zeros((b, 3))
+            red_xyz[:, :2] = red_xy
+            red_xyz[:, 2] = 0.02
+
+            blue_xyz = torch.zeros((b, 3))
+            blue_xyz[:, :2] = blue_xy
+            blue_xyz[:, 2] = 0.02
+
+            self.cube.set_pose(
+                Pose.create_from_pq(red_xyz, self.cube.pose.q)
+            )
+
+            self.blue_cube.set_pose(
+                Pose.create_from_pq(
+                    blue_xyz,
+                    torch.tensor([1, 0, 0, 0])
+                )
+            )
+
+            target_ring_xyz = blue_xyz + torch.tensor([0.15, 0, 0])
+            target_ring_xyz[:, 2] = 1e-3
+
+            self.target_ring.set_pose(
+                Pose.create_from_pq(
+                    p=target_ring_xyz,
+                    q=euler2quat(0, np.pi / 2, 0)
+                )
+            )
 
             # if not hasattr(self, "_pick_done"):
             #     self._pick_done = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
