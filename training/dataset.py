@@ -139,9 +139,9 @@ class MultiTaskDataset(Dataset):
             # normalize joint action
             action_normalized = (joint_actions - self.action_mean) / self.action_std
             valid_lenth = min(ACTION_HORIZON, episode_info["length"] - timestep)
-            ped_lenth = ACTION_HORIZON - valid_lenth
-            action_normalized = F.pad(action_normalized, (0, 0, 0, ped_lenth), value=0.0)
-            gripper_actions = F.pad(gripper_actions, (0, ped_lenth), value=0.0)
+            pad_lenth = ACTION_HORIZON - valid_lenth
+            action_normalized = F.pad(action_normalized, (0, 0, 0, pad_lenth), value=0.0)
+            gripper_actions = F.pad(gripper_actions, (0, pad_lenth), value=0.0)
             action_mask = torch.zeros(ACTION_HORIZON, dtype=torch.float32)
             action_mask[:valid_lenth] = 1.0
 
@@ -158,5 +158,6 @@ class MultiTaskDataset(Dataset):
             "image": rgb,
             "joint_actions": action_normalized,
             "gripper_actions": gripper_actions,
-            "action_mask": action_mask
+            "action_mask": action_mask,
+            "task_id": episode_info["task_id"],
         }

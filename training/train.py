@@ -13,7 +13,7 @@ TOKENIZER_PATH = PROJECT_ROOT / "training" / "tokenizer.json"
 
 CHECKPOINT_DIR = PROJECT_ROOT / "checkpoints" / "miniVLA_M5"
 
-EPOCHS = 5
+EPOCHS = 500
 BATCH_SIZE = 64
 LEARNING_RATE = 1e-4
 
