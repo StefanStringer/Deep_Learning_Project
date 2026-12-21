@@ -54,9 +54,13 @@ print(f"using {device}")
 #We start by creating our evaluation functions, since the GPU now is quite finicky and we want them to be in memory first
 
 #The gymnasium environment is built for testing ManiSkill robots without language instructions
-#So we need to convert the gymnasium observation into something readable by the model, hence this function
+#So we need to convert the gymnasium observation into something readable by the model, hence these functions
 
 #Ai-generated code to convert the gymnasium obs into something lerobot is able to process
+def env_goal(raw_env):
+    u = raw_env.unwrapped
+    return (u.goal_site if hasattr(u, "goal_site") else u.goal_region).pose.p
+
 def gym_to_lerobot_obs(gym_obs, raw_env, task_prompt, device):
     img = gym_obs["sensor_data"]["base_camera"]["rgb"]          # (B,128,128,3) uint8
     img = img.permute(0, 3, 1, 2).float().to(device) / 255.0
@@ -198,10 +202,6 @@ def forward_with_loss(policy, batch, loss_mode="mse"):
         F.mse_loss = _orig_mse
     return loss, info
 
-def env_goal(raw_env):
-    u = raw_env.unwrapped
-    return (u.goal_site if hasattr(u, "goal_site") else u.goal_region).pose.p
-
 # training with evaluation loop
 BATCH_COUNTER = 500 #very large due to how intensive evalatuation is with this dataset
 LR_AW = 1e-4
@@ -313,7 +313,7 @@ def train(opt, opt_mode, loss_mode, policy, nEpoch = 1, dataset = dataset, batch
     return (batch_loss, epoch_loss, once_evaluation_success, end_evaluation_success, per_task_success, eval_steps)
 
 #We set up the training run using the function 
-#Since the dataset has scaled the amount of steps per epoch we can keep the same amount of epochs as for the simpler dataset
+#Since the dataset has scaled the amount of steps 
 nEpoch = 8 # for fine-tuning the SmolVLA a surprisingly small amount of epochs leads to convergence
 batchSize = 180
 
