@@ -106,6 +106,7 @@ for env_id in tasks:
                 render_mode = "rgb_array", 
                 # the default for ManiSkill is panda with 9 dof, so we need the env to match that.
                 # "pd_ee_delta_pose" is a control mode with 9 dof, which is what we want
+                #It is the controller the model uses, with 7 dimensions, being 3 for x, y, z and 3 for rotation as well as the gripper "openness"
                 control_mode = "pd_ee_delta_pose")
 
     EVAL_ENVS[env_id] = (raw_env, ManiSkillVectorEnv(raw_env, ignore_terminations=True, record_metrics=True))

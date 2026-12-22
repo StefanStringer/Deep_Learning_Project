@@ -1,3 +1,9 @@
+"""
+This script was used to create video rendering of the model performing actions for the lone task. 
+
+"""
+
+
 import os
 os.environ["VK_ICD_FILENAMES"] = "/usr/share/vulkan/icd.d/nvidia_icd.json"
 import faulthandler, signal
@@ -33,7 +39,6 @@ import datetime
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"using {device}")
 
-#setting up dataset and dataloader
 #setting up dataset and dataloader
 
 
@@ -71,11 +76,11 @@ dataset = LeRobotDataset(
     delta_timestamps = delta_timestamps,
 )
 
-checkpoint = torch.load("/home/alfbe/models/epoch_5_batch_99_o_0.586_version_1", weights_only=True)
+checkpoint = torch.load("/home/alfbe/models/epoch_5_batch_399_o_0.617_bs_64", weights_only=True)
 policy.load_state_dict(checkpoint)
 policy.to(device).eval()
 
-#Shamelessly ai-gererated code to convert the gymnasium obs into something lerobot is able to process
+#Ai-gererated code to convert the gymnasium obs into something lerobot is able to process
 def gym_to_lerobot_obs(gym_obs, task_prompt, device):
     img = gym_obs["sensor_data"]["base_camera"]["rgb"]          # (B,128,128,3) uint8
     img = img.permute(0, 3, 1, 2).float().to(device) / 255.0
@@ -91,10 +96,11 @@ def gym_to_lerobot_obs(gym_obs, task_prompt, device):
         "observation.state": state,
         "task": [task_prompt] * state.shape[0],
     }
+#Nothing from this point on is AI-generated
 
 
 video_env = gym.make(
-    "PickCube-v1", 
+    "PushCube-v1", 
     num_envs = 1, 
     obs_mode = "rgb", 
     max_episode_steps = 100,
