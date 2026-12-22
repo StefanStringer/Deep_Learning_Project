@@ -48,7 +48,7 @@ class miniVLA(nn.Module):
         #max_length = 128
         self.position_embedding = nn.Embedding(128, d_model)
 
-        encoder_layer = nn.TransformerEncoderLayer(d_model=d_model, nhead=4, dim_feedforward=256, batch_first=True)
+        encoder_layer = nn.TransformerEncoderLayer(d_model=d_model, nhead=4, dim_feedforward=2*d_model, batch_first=True)
 
         self.language_encoder = TransformerEncoder(encoder_layer, num_layers=2)
 

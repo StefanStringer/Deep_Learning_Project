@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import random
 import h5py
 import numpy as np
 import torch
@@ -87,13 +88,30 @@ traj_0/
 └── truncated
 """
 class MultiTaskDataset(Dataset):
-    def __init__(self, split="train"):
+    def __init__(self, split="train", episodes_per_task=None, seed=42):
         super().__init__()
 
         self._h5_files = {}
         self.split = split
 
         self.records = load_records(split=split)
+
+        if episodes_per_task is not None:
+            records_by_task = defaultdict(list)
+
+            for record in self.records:
+                records_by_task[record["task_id"]].append(record)
+                rng = random.Random(seed)
+                selected_records = []
+
+                for task_id in sorted(records_by_task):
+                    task_records = list(records_by_task[task_id])
+
+                    rng.shuffle(task_records)
+
+                    selected_records.extend(task_records[:episodes_per_task])
+                self.records = selected_records
+
         self.episode, self.sample = build_episode_index(self.records)
 
         self.tokenizer = Tokenizer.from_file(str(TOKENIZER_PATH))
