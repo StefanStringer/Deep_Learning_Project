@@ -95,25 +95,24 @@ class MultiTaskDataset(Dataset):
         self.split = split
 
         self.records = load_records(split=split)
-
-        if episodes_per_task is not None:
-            records_by_task = defaultdict(list)
-
-            if task_name_list is not None:
+        if task_name_list is not None:
                 self.records = [record for record in self.records if record["task_id"] in task_name_list]
+        if episodes_per_task is not None:
+            
+            records_by_task = defaultdict(list)
 
             for record in self.records:
                 records_by_task[record["task_id"]].append(record)
-                rng = random.Random(seed)
-                selected_records = []
+            rng = random.Random(seed)
+            selected_records = []
 
-                for task_id in sorted(records_by_task):
-                    task_records = list(records_by_task[task_id])
+            for task_id in sorted(records_by_task):
+                task_records = list(records_by_task[task_id])
 
-                    rng.shuffle(task_records)
+                rng.shuffle(task_records)
 
-                    selected_records.extend(task_records[:episodes_per_task])
-                self.records = selected_records
+                selected_records.extend(task_records[:episodes_per_task])
+            self.records = selected_records
 
         self.episode, self.sample = build_episode_index(self.records)
 
