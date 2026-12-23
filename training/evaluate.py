@@ -12,7 +12,9 @@ from training.dataset import MultiTaskDataset
 from training.model import miniVLA
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-MODEL_NAME = "miniVLA_M5"
+
+MODEL_NAME = "miniVLA_d256_episodes2000_seed42_tasks_pick_red_pick_blue"
+D_MODEL = 256
 
 CHECKPOINT_PATH = PROJECT_ROOT / "checkpoints" / MODEL_NAME / "best_checkpoint.pt"
 
@@ -40,7 +42,7 @@ def main():
 
     model = miniVLA(
         vocab_size=checkpoint["vocab_size"],
-        d_model=128,
+        d_model=D_MODEL,
     )
 
     model.load_state_dict(

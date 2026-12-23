@@ -26,6 +26,10 @@ D_MODELS = [64, 128, 256] # model scale
 EPISODES_PER_TASK = 2000
 SEED = 42
 
+TASK_NAME_LIST = [
+    "pick_red",
+    "pick_blue",
+]
 
 
 def main():
@@ -39,19 +43,23 @@ def main():
     torch.cuda.manual_seed_all(42)
 
     # only scale for training.
-    train_dataset = MultiTaskDataset(split="train", episodes_per_task=EPISODES_PER_TASK, seed=SEED)
-    val_dataset = MultiTaskDataset(split="val")
+    train_dataset = MultiTaskDataset(split="train", episodes_per_task=EPISODES_PER_TASK, task_name_list=TASK_NAME_LIST, seed=SEED)
+    val_dataset = MultiTaskDataset(split="val", task_name_list=TASK_NAME_LIST, seed=SEED)
 
     tokenizer = Tokenizer.from_file(str(TOKENIZER_PATH))
     vocab_size = tokenizer.get_vocab_size()
 
-
+    task_name_list = TASK_NAME_LIST if TASK_NAME_LIST else None
     
 
     for d_model in D_MODELS:
         print(f"Training miniVLA with d_model={d_model}")
         RUN_NAME = f"miniVLA_d{d_model}_episodes{EPISODES_PER_TASK}_seed{SEED}"
+        if task_name_list:
+            task_str = "_".join(task_name_list)
+            RUN_NAME += f"_tasks_{task_str}"
         CHECKPOINT_DIR = PROJECT_ROOT / "checkpoints" / RUN_NAME
+        
 
         model = miniVLA(vocab_size=vocab_size, d_model=d_model)
 

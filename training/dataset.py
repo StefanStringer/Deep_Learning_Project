@@ -88,7 +88,7 @@ traj_0/
 └── truncated
 """
 class MultiTaskDataset(Dataset):
-    def __init__(self, split="train", episodes_per_task=None, seed=42):
+    def __init__(self, split="train", episodes_per_task=None, task_name_list=None, seed=42):
         super().__init__()
 
         self._h5_files = {}
@@ -98,6 +98,9 @@ class MultiTaskDataset(Dataset):
 
         if episodes_per_task is not None:
             records_by_task = defaultdict(list)
+
+            if task_name_list is not None:
+                self.records = [record for record in self.records if record["task_id"] in task_name_list]
 
             for record in self.records:
                 records_by_task[record["task_id"]].append(record)
